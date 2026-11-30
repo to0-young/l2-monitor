@@ -24,7 +24,7 @@ import shutil
 import sys
 
 APP_NAME = "L2 Monitor"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 
 # Settings live in %APPDATA% because Program Files is not writable.
 APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / APP_NAME
@@ -57,9 +57,9 @@ DEFAULTS = {
     # Alerts based on the exact MP value (digits read from the bar). Each fires once when
     # MP drops below its threshold, and again only after MP rises rule_hysteresis above it.
     "mp_rules": [
-        {"enabled": True, "below": 4300, "phrase": "Мана ап"},
-        {"enabled": True, "below": 3600, "phrase": "Одеть арку"},
-        {"enabled": True, "below": 2800, "phrase": "Одеть Ика"},
+        {"enabled": True, "below": 4300, "phrase": "Mana up"},
+        {"enabled": True, "below": 3600, "phrase": "Equip Arcana"},
+        {"enabled": True, "below": 2800, "phrase": "Equip Icarus"},
     ],
     "rule_hysteresis": 100,
 }
@@ -362,6 +362,19 @@ def read_numbers(region):
 
 # ------------------------------------------------------------------ Voice ----
 
+CYRILLIC = re.compile("[\u0400-\u04FF]")
+UKRAINIAN_ONLY = re.compile("[\u0404\u0406\u0407\u0454\u0456\u0457\u0490\u0491]")  # letters used only in Ukrainian
+
+
+def voice_for_text(text, default_voice):
+    """Voice language hint for a phrase: Ukrainian, Russian, or the configured default."""
+    if UKRAINIAN_ONLY.search(text):
+        return "Ukrainian"
+    if CYRILLIC.search(text):
+        return "Russian"
+    return default_voice
+
+
 class Alerter:
     """Speaks alerts on a background thread so the window never freezes."""
 
@@ -404,7 +417,10 @@ class Alerter:
         """Voice by name; otherwise any English voice; otherwise the system default."""
         tokens = speaker.GetVoices()
         voices = [tokens.Item(i) for i in range(tokens.Count)]
-        fallbacks = ("Ukrainian", "English") if name == "Russian" else ("English",)
+        fallbacks = {
+            "Russian": ("Ukrainian", "English"),
+            "Ukrainian": ("Russian", "English"),  # Windows rarely ships a Ukrainian voice
+        }.get(name, ("English",))
         for wanted in (name, *fallbacks):
             for token in voices:
                 if wanted and wanted.lower() in token.GetDescription().lower():
@@ -510,7 +526,7 @@ class App:
             var = tk.IntVar(value=self.config[f"{key}_threshold"])
             on = tk.BooleanVar(value=self.config.get(f"{key}_enabled", True))
             self.thresholds[key], self.enabled[key] = var, on
-            ttk.Checkbutton(frm, text=f"Поріг {BAR_INFO[key]['label']}", variable=on,
+            ttk.Checkbutton(frm, text=f"{BAR_INFO[key]['label']} threshold", variable=on,
                             command=lambda k=key: self._on_toggle_bar(k)).grid(
                 row=row, column=0, sticky="w", **pad)
             scale = ttk.Scale(frm, from_=1, to=100, variable=var, length=200,
@@ -519,11 +535,11 @@ class App:
             self.scales[key] = scale
             ttk.Label(frm, textvariable=var, width=6).grid(row=row, column=2, sticky="e", **pad)
             self._on_toggle_bar(key)
-        ttk.Label(frm, text="Зніміть галочку, щоб не стежити за смугою.", foreground="#777").grid(
+        ttk.Label(frm, text="Untick a bar to stop watching it.", foreground="#777").grid(
             row=7, column=0, columnspan=4, sticky="w", padx=8)
 
         ttk.Separator(frm).grid(row=20, column=0, columnspan=4, sticky="ew", pady=6)
-        ttk.Label(frm, text="Сповіщення за кількістю MP", font=("Segoe UI", 10, "bold")).grid(
+        ttk.Label(frm, text="Exact MP alerts", font=("Segoe UI", 10, "bold")).grid(
             row=21, column=0, columnspan=4, sticky="w", padx=8)
         self.rule_vars = []
         for i, rule in enumerate(self.config["mp_rules"]):
@@ -533,10 +549,10 @@ class App:
             self.rule_vars.append((on, below, phrase))
             row_frame = ttk.Frame(frm)
             row_frame.grid(row=22 + i, column=0, columnspan=4, sticky="w", padx=8, pady=2)
-            ttk.Checkbutton(row_frame, text="MP нижче", variable=on).pack(side="left")
+            ttk.Checkbutton(row_frame, text="MP below", variable=on).pack(side="left")
             ttk.Entry(row_frame, textvariable=below, width=7, justify="right").pack(
                 side="left", padx=(4, 8))
-            ttk.Label(row_frame, text="→ сказати").pack(side="left")
+            ttk.Label(row_frame, text="→ say").pack(side="left")
             ttk.Entry(row_frame, textvariable=phrase, width=22).pack(side="left", padx=4)
         ttk.Separator(frm).grid(row=29, column=0, columnspan=4, sticky="ew", pady=6)
 
@@ -544,24 +560,24 @@ class App:
         self.top_var = tk.BooleanVar(value=self.config["always_on_top"])
         checks = ttk.Frame(frm)
         checks.grid(row=30, column=0, columnspan=4, sticky="w", **pad)
-        ttk.Checkbutton(checks, text="Голос", variable=self.voice_var).pack(side="left", padx=(0, 10))
-        ttk.Checkbutton(checks, text="Поверх вікон", variable=self.top_var,
+        ttk.Checkbutton(checks, text="Voice", variable=self.voice_var).pack(side="left", padx=(0, 10))
+        ttk.Checkbutton(checks, text="Always on top", variable=self.top_var,
                         command=self._apply_topmost).pack(side="left")
 
         title_row = ttk.Frame(frm)
         title_row.grid(row=31, column=0, columnspan=4, sticky="ew", **pad)
-        ttk.Label(title_row, text="Вікно гри:").pack(side="left")
+        ttk.Label(title_row, text="Game window:").pack(side="left")
         self.title_var = tk.StringVar(value=self.config["window_title"])
         ttk.Entry(title_row, textvariable=self.title_var, width=24).pack(side="left", padx=6)
 
         buttons = ttk.Frame(frm)
         buttons.grid(row=32, column=0, columnspan=4, pady=(8, 2))
-        ttk.Button(buttons, text="Знайти смуги", command=self.calibrate).pack(side="left", padx=4)
-        self.start_btn = ttk.Button(buttons, text="Старт", command=self.toggle)
+        ttk.Button(buttons, text="Find bars", command=self.calibrate).pack(side="left", padx=4)
+        self.start_btn = ttk.Button(buttons, text="Start", command=self.toggle)
         self.start_btn.pack(side="left", padx=4)
-        ttk.Button(buttons, text="Тест звуку", command=self.test_sound).pack(side="left", padx=4)
+        ttk.Button(buttons, text="Test sound", command=self.test_sound).pack(side="left", padx=4)
 
-        self.status = tk.StringVar(value="Натисніть «Знайти смуги», коли CP, HP і MP повні.")
+        self.status = tk.StringVar(value="Click \"Find bars\" while CP, HP and MP are full.")
         ttk.Label(frm, textvariable=self.status, wraplength=420, foreground="#555").grid(
             row=33, column=0, columnspan=4, sticky="w", pady=(6, 0))
 
@@ -570,7 +586,7 @@ class App:
 
     def _update_buttons(self):
         calibrated = "hp" in self.bars and "mp" in self.bars
-        self.start_btn.configure(text="Стоп" if self.running else "Старт",
+        self.start_btn.configure(text="Stop" if self.running else "Start",
                                  state="normal" if calibrated else "disabled")
 
     # ---------- calibration (automatic)
@@ -579,9 +595,9 @@ class App:
         self._update_buttons()
         hwnd = find_game_window(self.title_var.get())
         if not hwnd:
-            messagebox.showerror("Гру не знайдено",
-                                 f"Не знайдено вікно з назвою «{self.title_var.get()}».\n"
-                                 "Запустіть гру у віконному режимі або змініть назву вікна.")
+            messagebox.showerror("Game not found",
+                                 f"No window titled \"{self.title_var.get()}\" was found.\n"
+                                 "Run the game in windowed mode or change the window title.")
             return
         self.hwnd = hwnd
         if user32.IsIconic(hwnd):
@@ -592,21 +608,21 @@ class App:
         try:
             img, mode = capture_game(self.sct, self.hwnd)
             if img is None:
-                raise RuntimeError("Вікно гри згорнуте або недоступне.")
+                raise RuntimeError("The game window is minimized or unavailable.")
             bars = detect_status_bars(img)
         except Exception as exc:
-            messagebox.showerror("Помилка", str(exc))
+            messagebox.showerror("Error", str(exc))
             return
 
         if not bars:
             Image.fromarray(img.astype(np.uint8)).save(APP_DIR / "last_screen.png")
-            self.status.set("Смуги не знайдено.")
+            self.status.set("Bars not found.")
             messagebox.showwarning(
-                "Смуги не знайдено",
-                "Не вдалося знайти вікно статусу з CP/HP/MP.\n\n"
-                "• Переконайтеся, що вікно статусу персонажа видно і нічим не закрито.\n"
-                "• HP і MP мають бути повні (або майже повні).\n\n"
-                f"Знімок збережено в {APP_DIR / 'last_screen.png'}")
+                "Bars not found",
+                "Could not find the status window with CP/HP/MP.\n\n"
+                "• Make sure the character status window is visible and not covered.\n"
+                "• HP and MP should be full (or nearly full).\n\n"
+                f"The capture was saved to {APP_DIR / 'last_screen.png'}")
             return
 
         self.config["status_bars"] = bars
@@ -614,7 +630,7 @@ class App:
         save_calibration_image(img, bars, CALIB_IMAGE)
         self._update_buttons()
         found = ", ".join(BAR_INFO[k]["label"] for k in KEYS if k in bars)
-        self.status.set(f"Знайдено: {found}. Натисніть «Старт».")
+        self.status.set(f"Found: {found}. Click \"Start\".")
         if self.running is False:
             self._show_values(self._read_values()[0])
 
@@ -626,22 +642,22 @@ class App:
         self._save_config()
         self._update_buttons()
         if self.running:
-            self.status.set("Стежу…")
+            self.status.set("Watching…")
             self._tick()
         else:
-            self.status.set("Зупинено.")
+            self.status.set("Stopped.")
 
     def _read_values(self):
         if not self.hwnd or not user32.IsWindow(self.hwnd):
             self.hwnd = find_game_window(self.title_var.get())
         img, self.capture_mode = capture_game(self.sct, self.hwnd)
         if img is None:
-            return None, "Вікно гри не знайдено або згорнуте."
+            return None, "Game window not found or minimized."
         ch, cw = img.shape[:2]
         values, self.numbers = {}, {}
         for key, bar in self.bars.items():
             if bar["x"] + bar["w"] > cw or bar["y"] + bar["h"] > ch:
-                return None, "Розмір вікна гри змінився — натисніть «Знайти смуги»."
+                return None, "The game window was resized. Click \"Find bars\"."
             region = img[bar["y"]:bar["y"] + bar["h"], bar["x"]:bar["x"] + bar["w"]]
             numbers = read_numbers(region)
             if numbers:  # digits are more accurate than colour
@@ -673,21 +689,21 @@ class App:
         try:
             values, error = self._read_values()
         except Exception as exc:
-            values, error = None, f"Помилка: {exc}"
+            values, error = None, f"Error: {exc}"
 
         if error:
             self.status.set(error)
             self._show_values(None)
         elif self._covers_bars():
-            self.status.set("Вікно програми закриває смуги в грі — пересуньте його.")
+            self.status.set("This window covers the bars in the game. Move it aside.")
             self._show_values(None)
         elif all((values.get(k) or 0) < 3 for k in ("hp", "mp")):
             # both bars read as empty: most likely a loading screen or hidden UI
-            self.status.set("Смуг не видно (завантаження, сховано UI або вікно статусу пересунуто "
-                            "— тоді натисніть «Знайти смуги»).")
+            self.status.set("Bars not visible (loading screen, hidden UI, or the status window "
+                            "was moved; then click \"Find bars\").")
             self._show_values(None)
         else:
-            self.status.set("Стежу…")
+            self.status.set("Watching…")
             self._show_values(values)
             self._check_alerts(values)
             self._check_mp_rules()
@@ -760,7 +776,7 @@ class App:
     def _say(self, text, force=False):
         if not (self.voice_var.get() or force):
             return
-        voice = "Russian" if re.search("[а-яА-ЯіїєґІЇЄҐёЁ]", text) else self.config["voice_name"]
+        voice = voice_for_text(text, self.config["voice_name"])
         self.alerter.alert(text, voice, self.config["voice_rate"])
 
     def _alert(self, key, force=False):

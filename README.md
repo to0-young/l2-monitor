@@ -17,9 +17,9 @@ Requires 64-bit Windows 10 or 11. Python is not required.
 ## Usage
 
 1. Run the game **in windowed mode** and make sure the character status window (CP/HP/MP) is visible.
-2. While CP, HP and MP are full, click **«Знайти смуги»** (Find bars). The program locates the bars automatically.
+2. While CP, HP and MP are full, click **Find bars**. The program locates the bars automatically.
    Repeat this only after moving the status window or resizing the game window.
-3. Click **«Старт»** (Start).
+3. Click **Start**.
 
 Other windows may cover the game; the program still sees it. The game must not be minimized.
 
@@ -43,7 +43,8 @@ custom phrases can be set right in the program window, for example:
 - Each phrase is spoken **once**, when MP crosses the threshold.
 - If MP drops past several thresholds at once, only the lowest one is spoken.
 - A threshold fires again after MP rises 100 above it and then drops again.
-- Cyrillic phrases are spoken by a Russian voice, Latin ones by an English voice.
+- Phrases can be written in **English, Russian or Ukrainian**; the voice is picked automatically.
+  Ukrainian phrases use a Ukrainian voice if one is installed, otherwise the Russian one.
 
 ## Settings
 
@@ -63,8 +64,8 @@ Edit the file while the program is closed.
 
 - **"Bars not found"**: the status window must be visible, with HP and MP full or nearly full.
   The capture the program used is saved to `%APPDATA%\L2 Monitor\last_screen.png`.
-- **No voice**: try the «Тест звуку» (Test sound) button. The program uses Windows voices
-  (Microsoft Irina for Russian, Microsoft Zira for English). You can add voices in
+- **No voice**: try the **Test sound** button. The program uses Windows voices
+  (Microsoft Zira for English, Microsoft Irina for Russian). You can add voices, including Ukrainian, in
   Settings → Time & language → Speech.
 - **Wrong numbers or percentages**: servers with a modified interface (different bar colours or
   font) may not be recognised. Open an issue and attach a screenshot of the status window.
