@@ -23,6 +23,17 @@ Requires 64-bit Windows 10 or 11. Python is not required.
 
 Other windows may cover the game; the program still sees it. The game must not be minimized.
 
+### Running in the background
+
+Click the window's **minimize (–)** button to hide L2 Monitor to the system tray (the notification
+area next to the clock). Monitoring and voice alerts keep working.
+
+- **Click** the tray icon to open the window again.
+- **Right-click** it for **Open**, **Start / Stop** and **Exit**.
+- The **close (X)** button exits the program completely.
+
+On Windows 11 the icon may be hidden under the **^** arrow in the taskbar; drag it out to keep it visible.
+
 ### Percentage alerts
 
 The CP / HP / MP threshold sliders: when a bar drops below its threshold, the program says

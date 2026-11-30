@@ -24,7 +24,7 @@ import shutil
 import sys
 
 APP_NAME = "L2 Monitor"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 
 # Settings live in %APPDATA% because Program Files is not writable.
 APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / APP_NAME
@@ -430,6 +430,70 @@ class Alerter:
 
 # -------------------------------------------------------------------- App ----
 
+# ------------------------------------------------------------------- Tray ----
+
+TRAY_POLL_MS = 150
+
+
+def find_icon_file():
+    """app.ico next to the exe (installed) or in installer/ (running from source)."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
+    for path in (base / "app.ico", base / "installer" / "app.ico"):
+        if path.exists():
+            return path
+    return None
+
+
+class Tray:
+    """Notification-area icon. pystray runs on its own thread, so menu clicks are
+    passed to the Tk thread through `actions` instead of touching Tk directly."""
+
+    def __init__(self):
+        self.actions = queue.Queue()
+        self.icon = None
+        self.running = False
+        self._notified = False
+        try:
+            import pystray
+        except Exception as exc:
+            print("Tray unavailable:", exc)
+            return
+
+        path = find_icon_file()
+        image = Image.open(path) if path else Image.new("RGB", (64, 64), (40, 110, 230))
+        menu = pystray.Menu(
+            pystray.MenuItem("Open", lambda: self.actions.put("show"), default=True),
+            pystray.MenuItem(lambda _item: "Stop" if self.running else "Start",
+                             lambda: self.actions.put("toggle")),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Exit", lambda: self.actions.put("exit")),
+        )
+        self.icon = pystray.Icon("L2Monitor", image, f"{APP_NAME}: stopped", menu)
+        self.icon.run_detached()
+
+    @property
+    def available(self):
+        return self.icon is not None
+
+    def set_running(self, running):
+        self.running = running
+        if self.icon:
+            self.icon.title = f"{APP_NAME}: {'watching' if running else 'stopped'}"
+            self.icon.update_menu()
+
+    def notify_once(self, message):
+        if self.icon and not self._notified:
+            self._notified = True
+            try:
+                self.icon.notify(message, APP_NAME)
+            except Exception:
+                pass
+
+    def stop(self):
+        if self.icon:
+            self.icon.stop()
+
+
 class App:
     def __init__(self):
         self.config = self._load_config()
@@ -442,17 +506,52 @@ class App:
         self.last_alert = dict.fromkeys(KEYS, 0.0)
         self.numbers = {}
         self.rule_fired = [False] * len(self.config["mp_rules"])
+        self._tick_job = self._tray_job = None
 
         self.root = tk.Tk()
         self.root.title(f"{APP_NAME} {APP_VERSION}")
-        icon = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "app.ico"
-        if icon.exists():
+        icon = find_icon_file()
+        if icon:
             self.root.iconbitmap(default=str(icon))
         self.root.resizable(False, False)
-        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.root.protocol("WM_DELETE_WINDOW", self.quit)
         self._build_ui()
         self._apply_topmost()
         self._update_buttons()
+
+        self.tray = Tray()
+        self.root.bind("<Unmap>", self._on_unmap)
+        self._tray_job = self.root.after(TRAY_POLL_MS, self._poll_tray)
+
+    # ---------- system tray
+    def _on_unmap(self, event):
+        """Minimize button: hide the window to the tray; monitoring keeps running."""
+        if event.widget is self.root and self.tray.available and self.root.state() == "iconic":
+            self.root.withdraw()
+            self.tray.notify_once("Still running in the background. "
+                                  "Click the tray icon to open the window.")
+
+    def show_window(self):
+        self.root.deiconify()
+        self.root.lift()
+        self._apply_topmost()
+        self.root.focus_force()
+
+    def _poll_tray(self):
+        """Run actions chosen in the tray menu (they arrive from the tray thread)."""
+        while True:
+            try:
+                action = self.tray.actions.get_nowait()
+            except queue.Empty:
+                break
+            if action == "show":
+                self.show_window()
+            elif action == "toggle":
+                self.toggle()
+            elif action == "exit":
+                self.quit()
+                return
+        self._tray_job = self.root.after(TRAY_POLL_MS, self._poll_tray)
 
     # ---------- config
     def _load_config(self):
@@ -646,6 +745,7 @@ class App:
             self._tick()
         else:
             self.status.set("Stopped.")
+        self.tray.set_running(self.running)
 
     def _read_values(self):
         if not self.hwnd or not user32.IsWindow(self.hwnd):
@@ -669,7 +769,7 @@ class App:
 
     def _covers_bars(self):
         """Screen-capture mode only: does our own window cover the bars?"""
-        if self.capture_mode != "screen":
+        if self.capture_mode != "screen" or self.root.state() != "normal":
             return False
         rect = client_rect(self.hwnd)
         if not rect:
@@ -708,7 +808,7 @@ class App:
             self._check_alerts(values)
             self._check_mp_rules()
 
-        self.root.after(POLL_MS, self._tick)
+        self._tick_job = self.root.after(POLL_MS, self._tick)
 
     def _show_values(self, values):
         for key in KEYS:
@@ -788,10 +888,15 @@ class App:
         for _, _, phrase in self._active_rules():
             self._say(phrase, force=True)
 
-    def _on_close(self):
+    def quit(self):
         try:
             self._save_config()
         finally:
+            self.running = False
+            for job in (self._tick_job, self._tray_job):
+                if job:
+                    self.root.after_cancel(job)
+            self.tray.stop()
             self.root.destroy()
 
     def run(self):

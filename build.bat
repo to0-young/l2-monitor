@@ -8,6 +8,7 @@ python -m PyInstaller --noconfirm --clean --windowed --name L2Monitor ^
   --icon "%~dp0installer\app.ico" ^
   --add-data "%~dp0installer\app.ico;." ^
   --hidden-import comtypes.client ^
+  --hidden-import pystray._win32 ^
   --distpath build\dist --workpath build\work --specpath build ^
   l2_monitor.py
 if errorlevel 1 goto fail
