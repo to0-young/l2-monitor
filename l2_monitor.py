@@ -1,7 +1,7 @@
-"""L2 HP/MP/CP Monitor — голосове та звукове попередження про низькі CP/HP/MP.
+"""L2 Monitor — voice alerts for low CP/HP/MP in Lineage 2 Interlude (windowed mode).
 
-Для Lineage 2 Interlude у віконному режимі. Програма лише дивиться на екран
-(читає кольори смуг у вікні статусу персонажа) і нічого не натискає в грі.
+The program only looks at the game window (reads the bars and numbers in the
+character status window) and never sends any input to the game.
 """
 
 import ctypes
@@ -26,18 +26,18 @@ import sys
 APP_NAME = "L2 Monitor"
 APP_VERSION = "1.1.0"
 
-# Налаштування зберігаються в %APPDATA%, бо в Program Files писати не можна.
+# Settings live in %APPDATA% because Program Files is not writable.
 APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / APP_NAME
 APP_DIR.mkdir(parents=True, exist_ok=True)
 CONFIG_PATH = APP_DIR / "config.json"
 CALIB_IMAGE = APP_DIR / "calibration.png"
 
-# Перенести налаштування зі старої версії, яка зберігала їх поруч зі скриптом.
+# Migrate settings from old versions that kept them next to the script.
 _LEGACY_CONFIG = Path(__file__).with_name("config.json")
 if not getattr(sys, "frozen", False) and _LEGACY_CONFIG.exists() and not CONFIG_PATH.exists():
     shutil.copy(_LEGACY_CONFIG, CONFIG_PATH)
 
-KEYS = ("cp", "hp", "mp")  # згори донизу, як у вікні статусу
+KEYS = ("cp", "hp", "mp")  # top to bottom, as in the status window
 
 DEFAULTS = {
     "window_title": "Lineage II",
@@ -54,8 +54,8 @@ DEFAULTS = {
     "tolerance": 0.4,
     "always_on_top": True,
     "status_bars": {},
-    # Сповіщення за точною кількістю MP (цифри зі смуги). Спрацьовує один раз при
-    # падінні нижче порогу; знову — після того, як MP підніметься на rule_hysteresis вище.
+    # Alerts based on the exact MP value (digits read from the bar). Each fires once when
+    # MP drops below its threshold, and again only after MP rises rule_hysteresis above it.
     "mp_rules": [
         {"enabled": True, "below": 4300, "phrase": "Мана ап"},
         {"enabled": True, "below": 3600, "phrase": "Одеть арку"},
@@ -71,9 +71,9 @@ BAR_INFO = {
 }
 
 POLL_MS = 250
-TEXT_MIN_BRIGHTNESS = 170  # білі цифри поверх смуги ігноруються
-TEXT_MAX_OUTLINE = 10      # ... і їхня чорна обводка теж
-MIN_BAR_WIDTH = 50         # px, щоб не плутати смуги з дрібними іконками
+TEXT_MIN_BRIGHTNESS = 170  # white digits drawn over the bar are ignored
+TEXT_MAX_OUTLINE = 10      # ... and so is their black outline
+MIN_BAR_WIDTH = 50         # px, so small icons are not mistaken for bars
 
 user32 = ctypes.windll.user32
 
@@ -81,7 +81,7 @@ user32 = ctypes.windll.user32
 # ---------------------------------------------------------------- Windows ----
 
 def set_dpi_aware():
-    """Щоб координати екрана збігалися з реальними пікселями при масштабі 125%+."""
+    """Make screen coordinates match real pixels at 125%+ display scaling."""
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
     except Exception:
@@ -115,7 +115,7 @@ def find_game_window(title_part):
 
 
 def client_rect(hwnd):
-    """(x, y, ширина, висота) внутрішньої області вікна гри на екрані."""
+    """(x, y, width, height) of the game window client area on screen."""
     if not hwnd or not user32.IsWindow(hwnd) or user32.IsIconic(hwnd):
         return None
     rect = wt.RECT()
@@ -140,7 +140,7 @@ class BITMAPINFOHEADER(ctypes.Structure):
 
 
 def print_window_rgb(hwnd):
-    """Знімок вікна гри напряму (працює, навіть коли гру закривають інші вікна)."""
+    """Capture the game window directly (works even when other windows cover it)."""
     gdi32 = ctypes.windll.gdi32
     rect = wt.RECT()
     user32.GetClientRect(hwnd, ctypes.byref(rect))
@@ -168,20 +168,20 @@ def print_window_rgb(hwnd):
 
 
 def capture_game(sct, hwnd):
-    """Повертає (зображення внутрішньої області вікна гри, спосіб) або (None, None)."""
+    """Return (client-area image of the game window, capture mode) or (None, None)."""
     rect = client_rect(hwnd)
     if not rect:
         return None, None
     img = print_window_rgb(hwnd)
-    if img is not None and img.max() > 0:  # чорний кадр = PrintWindow не спрацював
+    if img is not None and img.max() > 0:  # a black frame means PrintWindow failed
         return img, "window"
     return grab_rgb(sct, *rect), "screen"
 
 
-# ------------------------------------------------- Пошук смуг (калібрування) --
+# ------------------------------------------------ Bar detection (calibration) --
 
 def color_masks(img):
-    """Маски пікселів кольору заповненої смуги CP (помаранчева), HP (червона), MP (синя)."""
+    """Pixel masks for the filled part of the CP (orange), HP (red) and MP (blue) bars."""
     r, g, b = img[..., 0], img[..., 1], img[..., 2]
     return {
         "cp": (r >= 120) & (g >= 0.45 * r) & (g <= 0.9 * r) & (b <= 0.45 * r),
@@ -191,7 +191,7 @@ def color_masks(img):
 
 
 def longest_run(flags):
-    """(початок, кінець) найдовшої послідовності True в 1-D масиві."""
+    """(start, end) of the longest run of True in a 1-D array."""
     padded = np.concatenate(([0], flags.astype(np.int8), [0]))
     edges = np.flatnonzero(np.diff(padded))
     if len(edges) == 0:
@@ -202,7 +202,7 @@ def longest_run(flags):
 
 
 def find_strips(mask):
-    """Горизонтальні смужки одного кольору: список dict(y0, y1, x0, x1)."""
+    """Horizontal strips of one colour: list of dict(y0, y1, x0, x1)."""
     strips = []
     good_rows = []
     for y in range(mask.shape[0]):
@@ -212,7 +212,7 @@ def find_strips(mask):
     for y0, y1 in zip(run_rows[::2], run_rows[1::2]):
         if y1 - y0 < 3:
             continue
-        # стовпці, де хоча б чверть рядків смуги має колір (цифри поверх не заважають)
+        # columns where at least a quarter of the strip rows have the colour (digits don't interfere)
         cols = mask[y0:y1].mean(axis=0) >= 0.25
         span = longest_run(cols)
         if span and span[1] - span[0] >= MIN_BAR_WIDTH:
@@ -221,9 +221,9 @@ def find_strips(mask):
 
 
 def detect_status_bars(img):
-    """Шукає у знімку вікна гри три смуги CP/HP/MP, що стоять одна під одною.
+    """Find the three stacked CP/HP/MP bars in a capture of the game window.
 
-    Повертає dict key -> {x, y, w, h, ref} або None.
+    Returns dict key -> {x, y, w, h, ref} or None.
     """
     masks = color_masks(img)
     strips = {key: find_strips(masks[key]) for key in KEYS}
@@ -251,7 +251,7 @@ def detect_status_bars(img):
         return None
 
     found = best[1]
-    # усі смуги однієї ширини: беремо найширшу (смуга, яка в момент калібрування повна)
+    # all bars share one width: take the widest (a bar that is full while calibrating)
     x0 = min(s["x0"] for s in found.values())
     x1 = max(s["x1"] for s in found.values())
     bars = {}
@@ -268,7 +268,7 @@ def detect_status_bars(img):
 
 
 def save_calibration_image(img, bars, path):
-    """Зберігає збільшений фрагмент зі знайденими смугами — щоб перевірити очима."""
+    """Save an enlarged crop with the detected bars outlined, for a visual check."""
     x0 = min(b["x"] for b in bars.values()) - 20
     y0 = min(b["y"] for b in bars.values()) - 20
     x1 = max(b["x"] + b["w"] for b in bars.values()) + 20
@@ -286,19 +286,19 @@ def save_calibration_image(img, bars, path):
     crop.save(path)
 
 
-# ----------------------------------------------------------- Вимірювання ----
+# ------------------------------------------------------------ Measurement ----
 
 def measure_fill(img, ref_rows, tolerance):
-    """Частка заповненої смуги, 0..100.
+    """Filled share of the bar, 0..100.
 
-    ref_rows — колір повної смуги для кожного рядка (смуги мають градієнт).
-    Піксель «заповнений», якщо близький до еталона свого рядка.
+    ref_rows is the full-bar colour for each row (bars have a vertical gradient).
+    A pixel counts as filled when it is close to its row's reference colour.
     """
     ref = np.asarray(ref_rows, dtype=np.float32)[:, None, :]
     dist = np.linalg.norm(img - ref, axis=2)
     limit = np.maximum(40.0, tolerance * np.linalg.norm(ref, axis=2))
     match = dist < limit
-    # цифри поверх смуги: білі, з чорною обводкою (порожня смуга не буває чисто чорною)
+    # digits over the bar: white with a black outline (an empty bar is never pure black)
     text = ((img.min(axis=2) > TEXT_MIN_BRIGHTNESS) | (img.max(axis=2) <= TEXT_MAX_OUTLINE)) & ~match
     valid = ~text
     valid_cnt = valid.sum(axis=0)
@@ -310,9 +310,9 @@ def measure_fill(img, ref_rows, tolerance):
     return 100.0 * filled.sum() / considered.sum()
 
 
-# ------------------------------------------------------ Читання цифр (OCR) ---
+# ------------------------------------------------------- Reading digits (OCR) --
 
-# Піксельний шрифт цифр у смугах Interlude: 5x8 (одиниця 3x8), '#' — білий піксель.
+# Interlude's pixel font for bar digits: 5x8 (the digit 1 is 3x8), '#' is a white pixel.
 GLYPHS = {
     "0": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
     "1": ("..#", "###", "..#", "..#", "..#", "..#", "..#", "..#"),
@@ -339,13 +339,13 @@ GLYPH_LOOKUP = {
 
 
 def runs(flags):
-    """Пари (початок, кінець) усіх послідовностей True."""
+    """(start, end) pairs of every run of True."""
     edges = np.flatnonzero(np.diff(np.concatenate(([0], flags.astype(np.int8), [0]))))
     return zip(edges[::2], edges[1::2])
 
 
 def read_numbers(region):
-    """Читає «поточне/максимум» зі смуги. Повертає (cur, max) або None."""
+    """Read "current/max" from a bar. Returns (cur, max) or None."""
     white = region.min(axis=2) > 150
     text = []
     for start, end in runs(white.any(axis=0)):
@@ -360,10 +360,10 @@ def read_numbers(region):
     return (cur, maximum) if 0 < maximum and cur <= maximum else None
 
 
-# ------------------------------------------------------------------- Звук ----
+# ------------------------------------------------------------------ Voice ----
 
 class Alerter:
-    """Озвучує попередження в окремому потоці, щоб не гальмувати вікно."""
+    """Speaks alerts on a background thread so the window never freezes."""
 
     def __init__(self):
         self.queue = queue.Queue(maxsize=6)
@@ -384,7 +384,7 @@ class Alerter:
             comtypes.CoInitialize()
             speaker = comtypes.client.CreateObject("SAPI.SpVoice")
         except Exception as exc:
-            print("Голос недоступний:", exc)
+            print("Voice unavailable:", exc)
 
         current_voice = None
         while True:
@@ -397,11 +397,11 @@ class Alerter:
                     speaker.Rate = max(-10, min(10, int(rate)))
                     speaker.Speak(text)
             except Exception as exc:
-                print("Помилка озвучення:", exc)
+                print("Speech error:", exc)
 
     @staticmethod
     def _select_voice(speaker, name):
-        """Голос за назвою; якщо його немає — будь-який англійський; інакше стандартний."""
+        """Voice by name; otherwise any English voice; otherwise the system default."""
         tokens = speaker.GetVoices()
         voices = [tokens.Item(i) for i in range(tokens.Count)]
         fallbacks = ("Ukrainian", "English") if name == "Russian" else ("English",)
@@ -412,7 +412,7 @@ class Alerter:
                     return
 
 
-# ---------------------------------------------------------------- Програма ---
+# -------------------------------------------------------------------- App ----
 
 class App:
     def __init__(self):
@@ -438,17 +438,17 @@ class App:
         self._apply_topmost()
         self._update_buttons()
 
-    # ---------- конфіг
+    # ---------- config
     def _load_config(self):
-        cfg = json.loads(json.dumps(DEFAULTS))  # глибока копія
+        cfg = json.loads(json.dumps(DEFAULTS))  # deep copy
         if CONFIG_PATH.exists():
             try:
                 cfg.update(json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
             except Exception as exc:
-                print("Не вдалося прочитати config.json:", exc)
-        cfg.pop("bars", None)  # старе ручне калібрування більше не використовується
+                print("Could not read config.json:", exc)
+        cfg.pop("bars", None)  # old manual calibration is no longer used
         cfg.pop("beep_enabled", None)
-        if cfg.get("config_version", 1) < 2:  # перехід на англійські фрази та голос
+        if cfg.get("config_version", 1) < 2:  # switch to English phrases and voice
             for key in ("voice_name", "voice_rate", "cp_phrase", "hp_phrase", "mp_phrase"):
                 cfg[key] = DEFAULTS[key]
         cfg["config_version"] = 2
@@ -479,7 +479,7 @@ class App:
     def bars(self):
         return self.config["status_bars"]
 
-    # ---------- інтерфейс
+    # ---------- UI
     def _build_ui(self):
         pad = {"padx": 8, "pady": 3}
         frm = ttk.Frame(self.root, padding=8)
@@ -573,7 +573,7 @@ class App:
         self.start_btn.configure(text="Стоп" if self.running else "Старт",
                                  state="normal" if calibrated else "disabled")
 
-    # ---------- калібрування (автоматичне)
+    # ---------- calibration (automatic)
     def calibrate(self):
         self.running = False
         self._update_buttons()
@@ -618,7 +618,7 @@ class App:
         if self.running is False:
             self._show_values(self._read_values()[0])
 
-    # ---------- моніторинг
+    # ---------- monitoring
     def toggle(self):
         self.running = not self.running
         self.was_low = dict.fromkeys(KEYS, False)
@@ -644,7 +644,7 @@ class App:
                 return None, "Розмір вікна гри змінився — натисніть «Знайти смуги»."
             region = img[bar["y"]:bar["y"] + bar["h"], bar["x"]:bar["x"] + bar["w"]]
             numbers = read_numbers(region)
-            if numbers:  # цифри точніші за колір
+            if numbers:  # digits are more accurate than colour
                 self.numbers[key] = numbers
                 values[key] = 100.0 * numbers[0] / numbers[1]
             else:
@@ -652,7 +652,7 @@ class App:
         return values, None
 
     def _covers_bars(self):
-        """Лише при зйомці екрана: чи не закриває вікно програми смуги."""
+        """Screen-capture mode only: does our own window cover the bars?"""
         if self.capture_mode != "screen":
             return False
         rect = client_rect(self.hwnd)
@@ -682,7 +682,7 @@ class App:
             self.status.set("Вікно програми закриває смуги в грі — пересуньте його.")
             self._show_values(None)
         elif all((values.get(k) or 0) < 3 for k in ("hp", "mp")):
-            # обидві смуги «порожні» — швидше за все інтерфейс сховано / завантаження
+            # both bars read as empty: most likely a loading screen or hidden UI
             self.status.set("Смуг не видно (завантаження, сховано UI або вікно статусу пересунуто "
                             "— тоді натисніть «Знайти смуги»).")
             self._show_values(None)
@@ -719,7 +719,7 @@ class App:
 
     def _check_alerts(self, values):
         now = time.monotonic()
-        for key in ("hp", "cp", "mp"):  # HP найважливіший — озвучується першим
+        for key in ("hp", "cp", "mp"):  # HP matters most, so it is spoken first
             value = values.get(key)
             threshold = self.thresholds[key].get()
             low = value is not None and self.enabled[key].get() and value < threshold
@@ -730,7 +730,7 @@ class App:
             self.was_low[key] = low
 
     def _active_rules(self):
-        """[(індекс, поріг, фраза)] для увімкнених правил з коректним числом."""
+        """[(index, threshold, phrase)] for enabled rules with a valid number."""
         rules = []
         for i, (on, below, phrase) in enumerate(self.rule_vars):
             value = self._int_or(below.get(), None)
@@ -741,19 +741,19 @@ class App:
     def _check_mp_rules(self):
         mp = self.numbers.get("mp")
         if not mp:
-            return  # цифри не прочитано — краще промовчати, ніж збрехати
+            return  # digits unreadable: better stay silent than say something wrong
         cur = mp[0]
         rules = self._active_rules()
-        for i, below, _ in rules:  # MP піднялося — правило знову «заряджене»
+        for i, below, _ in rules:  # MP recovered: re-arm the rule
             if cur >= below + self.config["rule_hysteresis"]:
                 self.rule_fired[i] = False
         hit = [r for r in rules if cur < r[1]]
         if not hit:
             return
-        i, below, phrase = min(hit, key=lambda r: r[1])  # найнижчий поріг, який перетнули
+        i, below, phrase = min(hit, key=lambda r: r[1])  # lowest threshold crossed
         if not self.rule_fired[i]:
             self._say(phrase)
-            for j, other_below, _ in rules:  # вищі пороги вже неактуальні
+            for j, other_below, _ in rules:  # higher thresholds no longer matter
                 if other_below >= below:
                     self.rule_fired[j] = True
 
@@ -783,7 +783,7 @@ class App:
 
 
 def test_voice_and_exit():
-    """`L2Monitor.exe --test-voice` — перевірка голосу без вікна (для діагностики)."""
+    """`L2Monitor.exe --test-voice`: speak once without the window (for troubleshooting)."""
     import comtypes
     import comtypes.client
 

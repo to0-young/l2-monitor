@@ -1,103 +1,102 @@
 # L2 Monitor
 
-Голосові сповіщення про низькі **CP / HP / MP** для Lineage 2 Interlude (віконний режим).
+Voice alerts for low **CP / HP / MP** in Lineage 2 Interlude (windowed mode).
 
-Програма лише **дивиться** на вікно гри: читає смуги та цифри у вікні статусу персонажа.
-Вона нічого не натискає і не втручається в гру.
+The program only **looks** at the game window: it reads the bars and numbers in the character
+status window. It never presses keys or interacts with the game.
 
-![Вікно програми](docs/screenshot.png)
+## Install
 
-## Встановлення
+1. Open the [**Releases**](../../releases/latest) page and download `L2Monitor-Setup-x.x.x.exe`.
+2. Run the installer. No administrator rights are needed.
+3. If Windows shows "Windows protected your PC", click **More info → Run anyway**.
+   The warning appears because the installer is not signed with a paid certificate.
 
-1. Відкрийте сторінку [**Releases**](../../releases/latest) і скачайте `L2Monitor-Setup-x.x.x.exe`.
-2. Запустіть інсталятор. Права адміністратора не потрібні.
-3. Якщо Windows покаже «Windows захистив ваш ПК», натисніть **«Докладніше» → «Виконати в будь-якому разі»**.
-   Це попередження з'являється тому, що інсталятор не підписаний платним сертифікатом.
+Requires 64-bit Windows 10 or 11. Python is not required.
 
-Потрібна 64-бітна Windows 10 або 11. Python встановлювати не треба.
+## Usage
 
-## Як користуватися
+1. Run the game **in windowed mode** and make sure the character status window (CP/HP/MP) is visible.
+2. While CP, HP and MP are full, click **«Знайти смуги»** (Find bars). The program locates the bars automatically.
+   Repeat this only after moving the status window or resizing the game window.
+3. Click **«Старт»** (Start).
 
-1. Запустіть гру **у вікні** і переконайтеся, що вікно статусу персонажа (CP/HP/MP) видно.
-2. Коли CP, HP і MP повні, натисніть **«Знайти смуги»**. Програма сама знайде смуги.
-   Це потрібно зробити один раз, а також після того, як ви пересунете вікно статусу або зміните розмір вікна гри.
-3. Натисніть **«Старт»**.
+Other windows may cover the game; the program still sees it. The game must not be minimized.
 
-Гру можуть закривати інші вікна, програма все одно її бачить. Згортати гру не можна.
+### Percentage alerts
 
-### Сповіщення у відсотках
+The CP / HP / MP threshold sliders: when a bar drops below its threshold, the program says
+"Low C P", "Low H P" or "Low mana", repeating every 5 seconds until it recovers.
+Untick a bar to stop watching it.
 
-Повзунки «Поріг CP / HP / MP»: коли смуга опускається нижче порогу, програма каже
-«Low C P», «Low H P» або «Low mana» і повторює це кожні 5 секунд, поки рівень не підніметься.
-Щоб не стежити за смугою, зніміть її галочку.
+### Exact MP alerts
 
-### Сповіщення за кількістю MP
+The program reads the exact MP numbers (for example `3205/3590`). Up to three thresholds with
+custom phrases can be set:
 
-Програма читає точні цифри MP (наприклад `3205/3590`). Можна задати до трьох порогів і фраз:
-
-| MP нижче | Фраза (за замовчуванням) |
+| MP below | Default phrase |
 |---|---|
-| 4300 | Мана ап |
-| 3600 | Одеть арку |
-| 2800 | Одеть Ика |
+| 4300 | Мана ап (Mana up) |
+| 3600 | Одеть арку (Equip Arcana) |
+| 2800 | Одеть Ика (Equip Icarus) |
 
-- Кожна фраза звучить **один раз**, коли MP перетинає поріг.
-- Якщо MP падає різко через кілька порогів, звучить лише найнижчий.
-- Поріг спрацює знову, коли MP підніметься на 100 вище нього і потім знову впаде.
-- Фрази кирилицею читає російський голос, латиницею — англійський.
+- Each phrase is spoken **once**, when MP crosses the threshold.
+- If MP drops past several thresholds at once, only the lowest one is spoken.
+- A threshold fires again after MP rises 100 above it and then drops again.
+- Cyrillic phrases are spoken by a Russian voice, Latin ones by an English voice.
 
-## Налаштування
+## Settings
 
-Усі налаштування зберігаються в `%APPDATA%\L2 Monitor\config.json`. Там можна змінити, наприклад:
+All settings are stored in `%APPDATA%\L2 Monitor\config.json`. Useful keys:
 
-| Ключ | Що означає |
+| Key | Meaning |
 |---|---|
-| `cp_phrase`, `hp_phrase`, `mp_phrase` | фрази для сповіщень у відсотках |
-| `voice_rate` | швидкість голосу, від -10 до 10 |
-| `repeat_seconds` | як часто повторювати сповіщення у відсотках |
-| `rule_hysteresis` | на скільки MP має піднятися, щоб поріг спрацював знову |
-| `window_title` | назва вікна гри (якщо на вашому сервері вона інша) |
+| `cp_phrase`, `hp_phrase`, `mp_phrase` | phrases for percentage alerts |
+| `voice_rate` | speech rate, -10 to 10 |
+| `repeat_seconds` | how often percentage alerts repeat |
+| `rule_hysteresis` | how far MP must rise before an exact-MP alert can fire again |
+| `window_title` | game window title, if your server uses a different one |
 
-Змінюйте файл, коли програма закрита.
+Edit the file while the program is closed.
 
-## Якщо щось не працює
+## Troubleshooting
 
-- **«Смуги не знайдено»**: вікно статусу має бути видно, а HP і MP — повні або майже повні.
-  Знімок, який бачила програма, зберігається в `%APPDATA%\L2 Monitor\last_screen.png`.
-- **Немає голосу**: перевірте кнопкою «Тест звуку». Програма використовує голоси Windows
-  (Microsoft Irina — російська, Microsoft Zira — англійська). Їх можна додати в
-  «Параметри → Час і мова → Мовлення».
-- **Неправильні цифри або відсотки**: на серверах зі зміненим інтерфейсом (інші кольори смуг чи шрифт)
-  розпізнавання може не працювати. Створіть Issue і додайте скриншот вікна статусу.
+- **"Bars not found"**: the status window must be visible, with HP and MP full or nearly full.
+  The capture the program used is saved to `%APPDATA%\L2 Monitor\last_screen.png`.
+- **No voice**: try the «Тест звуку» (Test sound) button. The program uses Windows voices
+  (Microsoft Irina for Russian, Microsoft Zira for English). You can add voices in
+  Settings → Time & language → Speech.
+- **Wrong numbers or percentages**: servers with a modified interface (different bar colours or
+  font) may not be recognised. Open an issue and attach a screenshot of the status window.
 
 ---
 
-## Для розробників
+## For developers
 
-Запуск з вихідного коду (Python 3.12):
+Run from source (Python 3.12):
 
 ```bat
 pip install -r requirements.txt
 python l2_monitor.py
 ```
 
-Збирання інсталятора локально (потрібні PyInstaller та [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
+Build the installer locally (requires PyInstaller and [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
 
 ```bat
 pip install pyinstaller
 build.bat
 ```
 
-Результат з'явиться в `dist\L2Monitor-Setup-<версія>.exe`.
+The result is written to `dist\L2Monitor-Setup-<version>.exe`.
 
-### Випуск нової версії
+### Releasing a new version
 
-1. Змініть `APP_VERSION` у `l2_monitor.py`, наприклад на `1.2.0`.
-2. Закомітьте зміни і створіть тег з тим самим номером:
+1. Bump `APP_VERSION` in `l2_monitor.py`, e.g. to `1.2.0`.
+2. Commit, then create and push a tag with the same number:
    ```bat
    git tag v1.2.0
    git push origin main --tags
    ```
-3. GitHub Actions збере інсталятор і опублікує його на сторінці Releases.
+3. GitHub Actions builds the installer and publishes it on the Releases page.
 
-Тег має збігатися з `APP_VERSION`, інакше збирання зупиниться з помилкою.
+The tag must match `APP_VERSION`, otherwise the build stops with an error.

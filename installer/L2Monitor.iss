@@ -1,7 +1,7 @@
-; Інсталятор L2 Monitor (Inno Setup 6). Збирається скриптом build.bat.
+; L2 Monitor installer (Inno Setup 6). Built by build.bat.
 
 #define AppName "L2 Monitor"
-; Версію передає build.bat (береться з APP_VERSION у l2_monitor.py).
+; The version is passed in by build.bat (taken from APP_VERSION in l2_monitor.py).
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
@@ -15,8 +15,8 @@ AppVerName={#AppName} {#AppVersion}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
-; Встановлення без прав адміністратора (для поточного користувача),
-; але в діалозі можна обрати «для всіх користувачів».
+; Installs without admin rights (current user only);
+; the dialog also offers "install for all users".
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist
@@ -30,9 +30,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
-Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

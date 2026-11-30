@@ -2,11 +2,11 @@
 __pycache__/
 *.pyc
 
-# Результати збирання
+# Build output
 build/
 dist/
 
-# Особисті налаштування та знімки (старі версії зберігали їх поруч зі скриптом)
+# Personal settings and captures (old versions kept them next to the script)
 config.json
 calibration.png
 last_screen.png
