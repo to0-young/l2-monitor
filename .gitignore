@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+
+# Результати збирання
+build/
+dist/
+
+# Особисті налаштування та знімки (старі версії зберігали їх поруч зі скриптом)
+config.json
+calibration.png
+last_screen.png
+voice_test.txt
