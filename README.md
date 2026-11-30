@@ -32,13 +32,13 @@ Untick a bar to stop watching it.
 ### Exact MP alerts
 
 The program reads the exact MP numbers (for example `3205/3590`). Up to three thresholds with
-custom phrases can be set:
+custom phrases can be set right in the program window, for example:
 
-| MP below | Default phrase |
+| MP below | Phrase |
 |---|---|
-| 4300 | Мана ап (Mana up) |
-| 3600 | Одеть арку (Equip Arcana) |
-| 2800 | Одеть Ика (Equip Icarus) |
+| 4300 | Mana up |
+| 3600 | Equip Arcana |
+| 2800 | Equip Icarus |
 
 - Each phrase is spoken **once**, when MP crosses the threshold.
 - If MP drops past several thresholds at once, only the lowest one is spoken.
